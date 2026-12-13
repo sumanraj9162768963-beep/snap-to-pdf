@@ -3,96 +3,372 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SnapToPDF - Free Image to PDF</title>
+  <title>SnapToPDF — Fast & Private Image to PDF</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    .dragging { opacity: 0.45; transform: scale(0.97); }
+    .drag-over { border-color: #e11d48 !important; background-color: rgba(225, 29, 72, 0.05); }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen font-sans">
+<body class="bg-gradient-to-br from-slate-50 via-rose-50/30 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 min-h-screen font-sans transition-colors duration-200">
 
-  <!-- Header -->
-  <header class="bg-white border-b px-6 py-4 flex justify-between items-center shadow-sm">
-    <h1 class="text-2xl font-extrabold text-rose-600">SnapToPDF</h1>
-    <span class="text-xs font-medium bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">
-      100% Private (Runs in Browser)
-    </span>
+  <!-- Navbar -->
+  <header class="sticky top-0 z-20 backdrop-blur-md bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
+    <div class="max-w-6xl mx-auto flex justify-between items-center">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-600 to-orange-500 flex items-center justify-center text-white font-black text-lg shadow-md shadow-rose-500/20">
+          S
+        </div>
+        <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-rose-600 to-orange-500 bg-clip-text text-transparent">
+          SnapToPDF
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-full">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          100% Offline & Private
+        </span>
+        <button onclick="toggleDarkMode()" title="Toggle Theme" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+          <span id="themeIcon">🌙</span>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="max-w-3xl mx-auto px-4 py-10 text-center">
-    <h2 class="text-3xl font-bold mb-2">Convert Images to PDF</h2>
-    <p class="text-slate-600 mb-8">Select JPG or PNG photos and turn them into a single PDF instantly.</p>
+  <!-- Main Container -->
+  <main class="max-w-6xl mx-auto px-4 py-10">
+    <!-- Hero -->
+    <div class="text-center max-w-2xl mx-auto mb-8">
+      <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-3">
+        Photos to PDF, <span class="text-rose-600">in a snap.</span>
+      </h1>
+      <p class="text-slate-600 dark:text-slate-400 text-base sm:text-lg">
+        Drag to reorder, rotate sideways shots, compress file size, and download instantly. Your photos never leave your device.
+      </p>
+    </div>
 
-    <!-- Upload Box -->
-    <label class="block border-2 border-dashed border-rose-400 bg-white hover:bg-rose-50 rounded-2xl p-10 cursor-pointer transition">
-      <p class="text-lg font-semibold text-rose-600">Click here to choose images</p>
-      <p class="text-sm text-slate-500 mt-1">or drag and drop files here</p>
-      <input id="fileInput" type="file" multiple accept="image/jpeg, image/png" class="hidden" />
+    <!-- Dropzone -->
+    <label id="dropZone"
+      ondragover="event.preventDefault(); this.classList.add('border-rose-500', 'scale-[1.01]')"
+      ondragleave="this.classList.remove('border-rose-500', 'scale-[1.01]')"
+      ondrop="handleDropFiles(event)"
+      class="group block max-w-3xl mx-auto border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-rose-500 bg-white dark:bg-slate-900 rounded-3xl p-8 sm:p-12 text-center cursor-pointer shadow-sm hover:shadow-xl hover:shadow-rose-500/5 transition-all duration-200">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">
+        📸
+      </div>
+      <p class="text-xl font-bold text-slate-800 dark:text-slate-100">
+        Select Images or Drop Them Here
+      </p>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+        Supports JPG, PNG & WebP • Multiple files allowed
+      </p>
+      <span class="inline-block mt-5 px-6 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm shadow-md shadow-rose-600/20 group-hover:bg-rose-700 transition">
+        Browse Photos
+      </span>
+      <input id="fileInput" type="file" multiple accept="image/jpeg, image/png, image/webp" class="hidden" />
     </label>
 
-    <!-- Preview Area -->
-    <div id="previewGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-4 mt-8"></div>
+    <!-- Workspace (Hidden until files added) -->
+    <div id="workspace" class="hidden mt-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
 
-    <!-- Convert Button -->
-    <button id="convertBtn" onclick="createPDF()" class="hidden mt-8 w-full py-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-lg rounded-xl shadow-lg transition">
-      Download PDF
-    </button>
+      <!-- Left: Interactive Image Cards -->
+      <div class="lg:col-span-2 space-y-4">
+        <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            <span id="pageCount" class="text-rose-600 font-bold">0</span> Pages • <span class="text-xs font-normal text-slate-500">Drag cards to reorder</span>
+          </span>
+          <button onclick="clearAll()" class="text-xs font-semibold text-rose-600 hover:underline">
+            Clear All
+          </button>
+        </div>
+
+        <div id="previewGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Right: PDF Customization Panel -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-lg space-y-5 sticky top-24">
+        <h2 class="text-lg font-extrabold border-b border-slate-100 dark:border-slate-800 pb-3">
+          PDF Settings
+        </h2>
+
+        <!-- Custom Filename -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">File Name</label>
+          <div class="flex items-center border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800">
+            <input id="fileNameInput" type="text" value="SnapToPDF-Document"
+              class="w-full px-3 py-2 text-sm bg-transparent focus:outline-none" />
+            <span class="px-3 text-xs font-semibold text-slate-400">.pdf</span>
+          </div>
+        </div>
+
+        <!-- Page Size -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Page Size</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="setOption('pageSize', 'A4')" id="btn-size-A4"
+              class="opt-size py-2 px-3 rounded-xl border text-sm font-semibold border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-600 transition">
+              A4 Standard
+            </button>
+            <button type="button" onclick="setOption('pageSize', 'FIT')" id="btn-size-FIT"
+              class="opt-size py-2 px-3 rounded-xl border text-sm font-semibold border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+              Fit to Image
+            </button>
+          </div>
+        </div>
+
+        <!-- Margin -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Page Margin</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="setOption('margin', 0)" id="btn-margin-0"
+              class="opt-margin py-2 rounded-xl border text-xs font-semibold border-slate-200 dark:border-slate-700 transition">
+              None
+            </button>
+            <button type="button" onclick="setOption('margin', 24)" id="btn-margin-24"
+              class="opt-margin py-2 rounded-xl border text-xs font-semibold border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-600 transition">
+              Small
+            </button>
+            <button type="button" onclick="setOption('margin', 56)" id="btn-margin-56"
+              class="opt-margin py-2 rounded-xl border text-xs font-semibold border-slate-200 dark:border-slate-700 transition">
+              Large
+            </button>
+          </div>
+        </div>
+
+        <!-- Compression / Quality -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">File Size / Quality</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="setOption('quality', 0.92)" id="btn-qual-0.92"
+              class="opt-qual py-2 px-3 rounded-xl border text-xs font-semibold border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-600 transition">
+              High Quality
+            </button>
+            <button type="button" onclick="setOption('quality', 0.6)" id="btn-qual-0.6"
+              class="opt-qual py-2 px-3 rounded-xl border text-xs font-semibold border-slate-200 dark:border-slate-700 transition">
+              Small File (Web)
+            </button>
+          </div>
+        </div>
+
+        <!-- Download Button -->
+        <button id="convertBtn" onclick="createPDF()"
+          class="w-full py-4 bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 text-white font-bold text-base rounded-2xl shadow-lg shadow-rose-500/25 active:scale-[0.99] transition-all">
+          Download PDF
+        </button>
+
+        <!-- Success Toast -->
+        <div id="successMsg" class="hidden text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800">
+          ✅ PDF downloaded! Check your Downloads folder.
+        </div>
+      </div>
+    </div>
   </main>
 
   <script>
-    let selectedFiles = [];
+    let items = []; // { id, file, url, rotation }
+    let config = { pageSize: 'A4', margin: 24, quality: 0.92 };
+    let dragStartIndex = null;
+
     const fileInput = document.getElementById('fileInput');
     const previewGrid = document.getElementById('previewGrid');
+    const workspace = document.getElementById('workspace');
+    const pageCount = document.getElementById('pageCount');
     const convertBtn = document.getElementById('convertBtn');
+    const successMsg = document.getElementById('successMsg');
 
-    fileInput.addEventListener('change', (e) => {
-      selectedFiles = [...selectedFiles, ...Array.from(e.target.files)];
-      renderPreviews();
-    });
+    fileInput.addEventListener('change', (e) => addFiles(e.target.files));
 
-    function renderPreviews() {
-      previewGrid.innerHTML = '';
-      selectedFiles.forEach((file, index) => {
-        const div = document.createElement('div');
-        div.className = 'relative bg-white p-2 rounded-lg border shadow-sm';
-        div.innerHTML = `
-          <img src="${URL.createObjectURL(file)}" class="w-full h-28 object-cover rounded" />
-          <span class="absolute top-3 left-3 bg-black/70 text-white text-xs px-2 py-0.5 rounded">#${index + 1}</span>
-          <button onclick="removeFile(${index})" class="mt-2 text-xs text-rose-600 font-semibold hover:underline">Remove</button>
-        `;
-        previewGrid.appendChild(div);
-      });
-      convertBtn.classList.toggle('hidden', selectedFiles.length === 0);
+    function handleDropFiles(e) {
+      e.preventDefault();
+      document.getElementById('dropZone').classList.remove('border-rose-500', 'scale-[1.01]');
+      addFiles(e.dataTransfer.files);
     }
 
-    function removeFile(index) {
-      selectedFiles.splice(index, 1);
-      renderPreviews();
+    function addFiles(fileList) {
+      const valid = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      valid.forEach(file => {
+        items.push({
+          id: Math.random().toString(36).slice(2),
+          file,
+          url: URL.createObjectURL(file),
+          rotation: 0
+        });
+      });
+      fileInput.value = '';
+      render();
+    }
+
+    function rotateItem(index) {
+      items[index].rotation = (items[index].rotation + 90) % 360;
+      render();
+    }
+
+    function removeItem(index) {
+      URL.revokeObjectURL(items[index].url);
+      items.splice(index, 1);
+      render();
+    }
+
+    function clearAll() {
+      items.forEach(i => URL.revokeObjectURL(i.url));
+      items = [];
+      render();
+    }
+
+    function setOption(key, val) {
+      config[key] = val;
+      const group = key === 'pageSize' ? '.opt-size' : key === 'margin' ? '.opt-margin' : '.opt-qual';
+      const prefix = key === 'pageSize' ? 'btn-size-' : key === 'margin' ? 'btn-margin-' : 'btn-qual-';
+
+      document.querySelectorAll(group).forEach(btn => {
+        btn.className = btn.className.replace(/border-rose-600 bg-rose-50 dark:bg-rose-950\/60 text-rose-600/g, 'border-slate-200 dark:border-slate-700');
+      });
+      const active = document.getElementById(prefix + val);
+      active.className = active.className.replace('border-slate-200 dark:border-slate-700', 'border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-600');
+    }
+
+    function toggleDarkMode() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('themeIcon').innerText = isDark ? '☀️' : '🌙';
+    }
+
+    function render() {
+      workspace.classList.toggle('hidden', items.length === 0);
+      pageCount.innerText = items.length;
+      convertBtn.innerText = `Convert ${items.length} Image${items.length > 1 ? 's' : ''} to PDF`;
+      successMsg.classList.add('hidden');
+      previewGrid.innerHTML = '';
+
+      items.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.draggable = true;
+        card.className = 'group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing transition-all';
+
+        // Drag reorder events
+        card.ondragstart = () => { dragStartIndex = idx; card.classList.add('dragging'); };
+        card.ondragend = () => card.classList.remove('dragging');
+        card.ondragover = (e) => { e.preventDefault(); card.classList.add('drag-over'); };
+        card.ondragleave = () => card.classList.remove('drag-over');
+        card.ondrop = (e) => {
+          e.preventDefault();
+          card.classList.remove('drag-over');
+          if (dragStartIndex === null || dragStartIndex === idx) return;
+          const moved = items.splice(dragStartIndex, 1)[0];
+          items.splice(idx, 0, moved);
+          dragStartIndex = null;
+          render();
+        };
+
+        card.innerHTML = `
+          <div class="relative aspect-[3/4] bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-2.5">
+            <img src="${item.url}" style="transform: rotate(${item.rotation}deg);" class="max-w-full max-h-full object-contain transition-transform duration-200" />
+            <span class="absolute top-2 left-2 bg-slate-900/80 text-white text-xs font-bold px-2 py-0.5 rounded-lg">
+              #${idx + 1}
+            </span>
+          </div>
+          <div class="flex items-center justify-between px-1">
+            <button onclick="rotateItem(${idx})" title="Rotate 90°" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition">
+              ↻ Rotate
+            </button>
+            <button onclick="removeItem(${idx})" title="Delete" class="text-xs font-semibold px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">
+              ✕
+            </button>
+          </div>
+        `;
+        previewGrid.appendChild(card);
+      });
+    }
+
+    // Applies rotation + compression on an HTML canvas before embedding into PDF
+    function processImage(item) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          const rad = (item.rotation * Math.PI) / 180;
+          const swap = item.rotation === 90 || item.rotation === 270;
+
+          // Downscale slightly if Small File mode is selected
+          const scale = config.quality < 0.8 && Math.max(img.width, img.height) > 1600
+            ? 1600 / Math.max(img.width, img.height)
+            : 1;
+
+          const w = img.width * scale;
+          const h = img.height * scale;
+
+          canvas.width = swap ? h : w;
+          canvas.height = swap ? w : h;
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(rad);
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+
+          canvas.toBlob(async (blob) => {
+            resolve(await blob.arrayBuffer());
+          }, 'image/jpeg', config.quality);
+        };
+        img.src = item.url;
+      });
     }
 
     async function createPDF() {
-      convertBtn.innerText = 'Creating PDF...';
-      const { PDFDocument } = PDFLib;
-      const pdfDoc = await PDFDocument.create();
+      if (items.length === 0) return;
+      convertBtn.disabled = true;
+      convertBtn.innerText = 'Building your PDF...';
 
-      for (const file of selectedFiles) {
-        const bytes = await file.arrayBuffer();
-        const img = file.type === 'image/png'
-          ? await pdfDoc.embedPng(bytes)
-          : await pdfDoc.embedJpg(bytes);
+      try {
+        const { PDFDocument, PageSizes } = PDFLib;
+        const pdfDoc = await PDFDocument.create();
 
-        const page = pdfDoc.addPage([img.width, img.height]);
-        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+        for (const item of items) {
+          const jpgBytes = await processImage(item);
+          const embedded = await pdfDoc.embedJpg(jpgBytes);
+          const { width: imgW, height: imgH } = embedded.scale(1);
+
+          if (config.pageSize === 'FIT') {
+            const page = pdfDoc.addPage([imgW + config.margin * 2, imgH + config.margin * 2]);
+            page.drawImage(embedded, { x: config.margin, y: config.margin, width: imgW, height: imgH });
+          } else {
+            const [a4W, a4H] = PageSizes.A4;
+            const page = pdfDoc.addPage([a4W, a4H]);
+            const scale = Math.min((a4W - config.margin * 2) / imgW, (a4H - config.margin * 2) / imgH, 1);
+            const drawW = imgW * scale;
+            const drawH = imgH * scale;
+            page.drawImage(embedded, {
+              x: (a4W - drawW) / 2,
+              y: (a4H - drawH) / 2,
+              width: drawW,
+              height: drawH
+            });
+          }
+        }
+
+        const pdfBytes = await pdfDoc.save();
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const link = document.createElement('a');
+        const cleanName = (document.getElementById('fileNameInput').value.trim() || 'SnapToPDF') + '.pdf';
+        link.href = URL.createObjectURL(blob);
+        link.download = cleanName;
+        link.click();
+
+        successMsg.classList.remove('hidden');
+      } catch (err) {
+        alert('Something went wrong creating the PDF.');
+      } finally {
+        convertBtn.disabled = false;
+        convertBtn.innerText = `Convert ${items.length} Image${items.length > 1 ? 's' : ''} to PDF`;
       }
-
-      const pdfBytes = await pdfDoc.save();
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = 'SnapToPDF.pdf';
-      link.click();
-
-      convertBtn.innerText = 'Download PDF';
     }
   </script>
 </body>
 </html>
+
+ 

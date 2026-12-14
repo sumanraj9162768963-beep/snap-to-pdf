@@ -13,6 +13,9 @@
   <style>
     .dragging { opacity: 0.45; transform: scale(0.97); }
     .drag-over { border-color: #e11d48 !important; background-color: rgba(225, 29, 72, 0.05); }
+    .selected-card { border-color: #e11d48 !important; box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.25); }
+    .move-target:hover { border-color: #f97316 !important; transform: translateY(-2px); }
+    #cropCanvas { touch-action: none; }
   </style>
 </head>
 <body class="bg-gradient-to-br from-slate-50 via-rose-50/30 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 min-h-screen font-sans transition-colors duration-200">
@@ -34,7 +37,7 @@
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
           100% Offline &amp; Private
         </span>
-        <button onclick="toggleDarkMode()" title="Toggle Theme" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+        <button type="button" onclick="toggleDarkMode()" title="Toggle Theme" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
           <span id="themeIcon">🌙</span>
         </button>
       </div>
@@ -45,15 +48,15 @@
     <!-- Tool Switcher Tabs -->
     <div class="flex justify-center mb-8">
       <div class="inline-flex flex-wrap justify-center gap-1 p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-        <button id="tab-img2pdf" onclick="switchTab('img2pdf')"
+        <button type="button" id="tab-img2pdf" onclick="switchTab('img2pdf')"
           class="px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 text-white shadow transition">
           📸 Images to PDF
         </button>
-        <button id="tab-resizer" onclick="switchTab('resizer')"
+        <button type="button" id="tab-resizer" onclick="switchTab('resizer')"
           class="px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-rose-600 transition">
           🗜️ Resize / Compress PDF
         </button>
-        <button id="tab-cleanbg" onclick="switchTab('cleanbg')"
+        <button type="button" id="tab-cleanbg" onclick="switchTab('cleanbg')"
           class="px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-rose-600 transition">
           📄 Black BG → White Paper
         </button>
@@ -67,7 +70,7 @@
           Photos to PDF, <span class="text-rose-600">in a snap.</span>
         </h1>
         <p class="text-slate-600 dark:text-slate-400 text-base sm:text-lg">
-          Drag to reorder, rotate sideways shots, compress file size, and download instantly.
+          Crop, adjust brightness, rotate, rearrange by selecting or dragging, and download instantly.
         </p>
       </div>
 
@@ -87,12 +90,29 @@
 
       <div id="workspace" class="hidden mt-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         <div class="lg:col-span-2 space-y-4">
-          <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
             <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              <span id="pageCount" class="text-rose-600 font-bold">0</span> Pages • <span class="text-xs font-normal text-slate-500">Drag cards to reorder</span>
+              <span id="pageCount" class="text-rose-600 font-bold">0</span> Pages •
+              <span id="reorderHint" class="text-xs font-normal text-slate-500">Drag or click <b>Select</b> to rearrange</span>
             </span>
-            <button onclick="clearAll()" class="text-xs font-semibold text-rose-600 hover:underline">Clear All</button>
+            <div class="flex items-center gap-3">
+              <button id="cancelSelectBtn" type="button" onclick="cancelSelection()" class="hidden text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                Cancel Move
+              </button>
+              <label class="text-xs font-semibold text-rose-600 hover:underline cursor-pointer">
+                + Add More
+                <input type="file" multiple accept="image/jpeg, image/png, image/webp" class="hidden" onchange="addFiles(this.files)" />
+              </label>
+              <button type="button" onclick="clearAll()" class="text-xs font-semibold text-rose-600 hover:underline">Clear All</button>
+            </div>
           </div>
+
+          <!-- Selection Rearrange Banner -->
+          <div id="selectBanner" class="hidden flex items-center justify-between bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-4 py-2.5 rounded-2xl text-xs font-semibold text-rose-700 dark:text-rose-300">
+            <span id="selectBannerText">Page #1 selected — click any other card to move it there.</span>
+            <button type="button" onclick="cancelSelection()" class="underline ml-3">Done</button>
+          </div>
+
           <div id="previewGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-4"></div>
         </div>
 
@@ -139,7 +159,7 @@
             </div>
           </div>
 
-          <button id="convertBtn" onclick="createPDF()"
+          <button id="convertBtn" type="button" onclick="createPDF()"
             class="w-full py-4 bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 text-white font-bold text-base rounded-2xl shadow-lg shadow-rose-500/25 transition-all">
             Download PDF
           </button>
@@ -185,7 +205,7 @@
               <span id="pdfPageTotal">0</span> Pages
             </p>
           </div>
-          <button onclick="resetResizer()" class="text-xs font-semibold text-rose-600 hover:underline shrink-0">Change File</button>
+          <button type="button" onclick="resetResizer()" class="text-xs font-semibold text-rose-600 hover:underline shrink-0">Change File</button>
         </div>
 
         <div>
@@ -219,7 +239,7 @@
           </div>
         </div>
 
-        <button id="resizeBtn" onclick="resizePDF()"
+        <button id="resizeBtn" type="button" onclick="resizePDF()"
           class="w-full py-4 bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 text-white font-bold text-base rounded-2xl shadow-lg shadow-rose-500/25 transition-all">
           Compress &amp; Resize PDF
         </button>
@@ -242,7 +262,6 @@
         </p>
       </div>
 
-      <!-- Multi-PDF Dropzone -->
       <label id="bgDropZone"
         ondragover="event.preventDefault(); this.classList.add('border-rose-500', 'scale-[1.01]')"
         ondragleave="this.classList.remove('border-rose-500', 'scale-[1.01]')"
@@ -263,10 +282,7 @@
         <input id="bgPdfInput" type="file" multiple accept="application/pdf" class="hidden" />
       </label>
 
-      <!-- Clean Focused Workspace -->
       <div id="bgWorkspace" class="hidden max-w-4xl mx-auto mt-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-lg space-y-6">
-
-        <!-- File List Bar -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -277,13 +293,12 @@
                 + Add More PDFs
                 <input type="file" multiple accept="application/pdf" class="hidden" onchange="addBgFiles(this.files)" />
               </label>
-              <button onclick="clearBgFiles()" class="text-xs font-semibold text-slate-500 hover:text-rose-600">Clear All</button>
+              <button type="button" onclick="clearBgFiles()" class="text-xs font-semibold text-slate-500 hover:text-rose-600">Clear All</button>
             </div>
           </div>
           <div id="bgFileList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto"></div>
         </div>
 
-        <!-- Live Before & After Preview -->
         <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 sm:p-5 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Live Quality Preview</span>
@@ -313,13 +328,11 @@
           <p id="previewBadge" class="text-[11px] text-center text-slate-500">Anti-aliased ink smoothing active • Real photos protected</p>
         </div>
 
-        <!-- Single Direct Action Button -->
-        <button id="cleanBgBtn" onclick="convertDarkToWhitePDFs()"
+        <button id="cleanBgBtn" type="button" onclick="convertDarkToWhitePDFs()"
           class="w-full py-4 bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-700 hover:to-orange-600 text-white font-extrabold text-base sm:text-lg rounded-2xl shadow-lg shadow-rose-500/25 active:scale-[0.99] transition-all">
           ⚡ Convert Black BG to White &amp; Download PDF(s)
         </button>
 
-        <!-- Result Banner -->
         <div id="bgResult" class="hidden p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-center space-y-1">
           <p class="text-sm font-bold text-emerald-700 dark:text-emerald-300">✅ Converted to White Paper Successfully!</p>
           <p id="bgStats" class="text-xs text-emerald-600 dark:text-emerald-400 font-medium"></p>
@@ -327,6 +340,49 @@
       </div>
     </section>
   </main>
+
+  <!-- ==================== IMAGE CROP & BRIGHTNESS EDITOR MODAL ==================== -->
+  <div id="editorModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold">Edit Image — Crop &amp; Brightness</h3>
+          <p class="text-xs text-slate-500">Drag inside the box to move crop, or drag corners to resize</p>
+        </div>
+        <button type="button" onclick="closeEditor()" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 font-bold">✕</button>
+      </div>
+
+      <!-- Interactive Crop Canvas -->
+      <div class="bg-slate-100 dark:bg-slate-950 rounded-2xl p-3 flex items-center justify-center overflow-hidden">
+        <canvas id="cropCanvas" class="max-h-[52vh] max-w-full rounded-lg cursor-crosshair"></canvas>
+      </div>
+
+      <!-- Brightness Control -->
+      <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span class="uppercase tracking-wider text-slate-500">☀️ Brightness</span>
+          <div class="flex items-center gap-3">
+            <span id="brightnessVal" class="text-rose-600">100%</span>
+            <button type="button" onclick="resetEditorControls()" class="text-slate-500 hover:text-rose-600 underline">Reset All</button>
+          </div>
+        </div>
+        <input id="brightnessSlider" type="range" min="40" max="180" value="100" oninput="onBrightnessChange(this.value)"
+          class="w-full accent-rose-600 cursor-pointer" />
+      </div>
+
+      <!-- Modal Actions -->
+      <div class="flex items-center justify-end gap-3 pt-1">
+        <button type="button" onclick="closeEditor()"
+          class="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Cancel
+        </button>
+        <button type="button" onclick="saveEditorChanges()"
+          class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 text-white text-sm font-bold shadow-md hover:from-rose-700 hover:to-orange-600 transition">
+          Apply Changes
+        </button>
+      </div>
+    </div>
+  </div>
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -353,10 +409,21 @@
       return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
     }
 
+    function triggerDownload(bytes, filename) {
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
     // ==================== TOOL 1: IMAGES TO PDF ====================
     let items = [];
     let config = { pageSize: 'A4', margin: 24, quality: 0.92 };
     let dragStartIndex = null;
+    let selectedMoveIndex = null;
 
     const fileInput = document.getElementById('fileInput');
     const previewGrid = document.getElementById('previewGrid');
@@ -375,15 +442,89 @@
 
     function addFiles(fileList) {
       Array.from(fileList).filter(f => f.type.startsWith('image/')).forEach(file => {
-        items.push({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file), rotation: 0 });
+        const originalUrl = URL.createObjectURL(file);
+        items.push({
+          id: Math.random().toString(36).slice(2),
+          file,
+          originalUrl,
+          previewUrl: originalUrl,
+          rotation: 0,
+          brightness: 100, // percentage: 40 - 180
+          crop: { x: 0, y: 0, w: 1, h: 1 } // normalized 0..1
+        });
       });
       fileInput.value = '';
       render();
     }
 
-    function rotateItem(index) { items[index].rotation = (items[index].rotation + 90) % 360; render(); }
-    function removeItem(index) { URL.revokeObjectURL(items[index].url); items.splice(index, 1); render(); }
-    function clearAll() { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; render(); }
+    function rotateItem(index) {
+      items[index].rotation = (items[index].rotation + 90) % 360;
+      render();
+    }
+
+    function removeItem(index) {
+      URL.revokeObjectURL(items[index].originalUrl);
+      if (items[index].previewUrl !== items[index].originalUrl) {
+        URL.revokeObjectURL(items[index].previewUrl);
+      }
+      items.splice(index, 1);
+      if (selectedMoveIndex === index) selectedMoveIndex = null;
+      else if (selectedMoveIndex !== null && selectedMoveIndex > index) selectedMoveIndex--;
+      render();
+    }
+
+    function clearAll() {
+      items.forEach(i => {
+        URL.revokeObjectURL(i.originalUrl);
+        if (i.previewUrl !== i.originalUrl) URL.revokeObjectURL(i.previewUrl);
+      });
+      items = [];
+      selectedMoveIndex = null;
+      render();
+    }
+
+    // ---- Rearrange by Selecting & Quick Shift ----
+    function toggleSelectMove(index, e) {
+      if (e) e.stopPropagation();
+      if (selectedMoveIndex === null) {
+        selectedMoveIndex = index;
+      } else if (selectedMoveIndex === index) {
+        selectedMoveIndex = null;
+      } else {
+        const moved = items.splice(selectedMoveIndex, 1)[0];
+        items.splice(index, 0, moved);
+        selectedMoveIndex = null;
+      }
+      render();
+    }
+
+    function handleCardClick(index) {
+      if (selectedMoveIndex !== null) {
+        if (selectedMoveIndex === index) {
+          selectedMoveIndex = null;
+        } else {
+          const moved = items.splice(selectedMoveIndex, 1)[0];
+          items.splice(index, 0, moved);
+          selectedMoveIndex = null;
+        }
+        render();
+      }
+    }
+
+    function moveItemStep(index, delta, e) {
+      if (e) e.stopPropagation();
+      const target = index + delta;
+      if (target < 0 || target >= items.length) return;
+      const moved = items.splice(index, 1)[0];
+      items.splice(target, 0, moved);
+      if (selectedMoveIndex === index) selectedMoveIndex = target;
+      render();
+    }
+
+    function cancelSelection() {
+      selectedMoveIndex = null;
+      render();
+    }
 
     function setOption(key, val) {
       config[key] = val;
@@ -399,14 +540,33 @@
     function render() {
       workspace.classList.toggle('hidden', items.length === 0);
       pageCount.innerText = items.length;
-      convertBtn.innerText = `Convert ${items.length} Image${items.length > 1 ? 's' : ''} to PDF`;
+      convertBtn.innerText = items.length
+        ? `Convert ${items.length} Image${items.length > 1 ? 's' : ''} to PDF`
+        : 'Download PDF';
       successMsg.classList.add('hidden');
+
+      const hasSelection = selectedMoveIndex !== null && selectedMoveIndex < items.length;
+      document.getElementById('selectBanner').classList.toggle('hidden', !hasSelection);
+      document.getElementById('cancelSelectBtn').classList.toggle('hidden', !hasSelection);
+      if (hasSelection) {
+        document.getElementById('selectBannerText').innerText =
+          `Page #${selectedMoveIndex + 1} selected — click any card below to move it to that position.`;
+      }
+
       previewGrid.innerHTML = '';
 
       items.forEach((item, idx) => {
+        const isSelected = selectedMoveIndex === idx;
+        const isTarget = hasSelection && !isSelected;
+        const isEdited = item.brightness !== 100 || item.crop.x > 0 || item.crop.y > 0 || item.crop.w < 1 || item.crop.h < 1;
+
         const card = document.createElement('div');
         card.draggable = true;
-        card.className = 'group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing transition-all';
+        card.onclick = () => handleCardClick(idx);
+        card.className = `group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 shadow-sm hover:shadow-md cursor-pointer transition-all ${
+          isSelected ? 'selected-card' : isTarget ? 'move-target border-dashed border-orange-400' : ''
+        }`;
+
         card.ondragstart = () => { dragStartIndex = idx; card.classList.add('dragging'); };
         card.ondragend = () => card.classList.remove('dragging');
         card.ondragover = (e) => { e.preventDefault(); card.classList.add('drag-over'); };
@@ -418,36 +578,309 @@
           const moved = items.splice(dragStartIndex, 1)[0];
           items.splice(idx, 0, moved);
           dragStartIndex = null;
+          selectedMoveIndex = null;
           render();
         };
 
         card.innerHTML = `
-          <div class="relative aspect-[3/4] bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-2.5">
-            <img src="${item.url}" style="transform: rotate(${item.rotation}deg);" class="max-w-full max-h-full object-contain transition-transform duration-200" />
+          <div class="relative aspect-[3/4] bg-slate-100 dark:bg-slate-800 rounded-xl overflow-hidden flex items-center justify-center mb-2">
+            <img src="${item.previewUrl}" style="transform: rotate(${item.rotation}deg);" class="max-w-full max-h-full object-contain transition-transform duration-200" />
             <span class="absolute top-2 left-2 bg-slate-900/80 text-white text-xs font-bold px-2 py-0.5 rounded-lg">#${idx + 1}</span>
+            ${isEdited ? '<span class="absolute top-2 right-2 bg-emerald-600/90 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">Edited</span>' : ''}
+            ${isTarget ? `<div class="absolute inset-0 bg-orange-500/15 flex items-center justify-center"><span class="bg-slate-900/85 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow">Move to #${idx + 1}</span></div>` : ''}
           </div>
-          <div class="flex items-center justify-between px-1">
-            <button onclick="rotateItem(${idx})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition">↻ Rotate</button>
-            <button onclick="removeItem(${idx})" class="text-xs font-semibold px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">✕</button>
+
+          <!-- Top Action Row: Select to Move + Shift Arrows -->
+          <div class="flex items-center justify-between gap-1 px-0.5 mb-1.5">
+            <button type="button" onclick="toggleSelectMove(${idx}, event)"
+              class="flex-1 text-[11px] font-bold py-1 px-2 rounded-lg transition ${
+                isSelected
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600'
+              }">
+              ${isSelected ? '✓ Selected' : '⇅ Select'}
+            </button>
+            <button type="button" onclick="moveItemStep(${idx}, -1, event)" ${idx === 0 ? 'disabled' : ''}
+              title="Move Earlier" class="text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-30 hover:bg-slate-200 dark:hover:bg-slate-700">←</button>
+            <button type="button" onclick="moveItemStep(${idx}, 1, event)" ${idx === items.length - 1 ? 'disabled' : ''}
+              title="Move Later" class="text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-30 hover:bg-slate-200 dark:hover:bg-slate-700">→</button>
+          </div>
+
+          <!-- Bottom Action Row: Crop/Brightness Edit + Rotate + Delete -->
+          <div class="flex items-center justify-between gap-1 px-0.5">
+            <button type="button" onclick="openEditor(${idx}, event)"
+              class="flex-1 text-[11px] font-semibold py-1 px-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 hover:bg-amber-100 transition">
+              ✂️ Edit
+            </button>
+            <button type="button" onclick="event.stopPropagation(); rotateItem(${idx})"
+              title="Rotate 90°" class="text-xs font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition">↻</button>
+            <button type="button" onclick="event.stopPropagation(); removeItem(${idx})"
+              title="Remove" class="text-xs font-semibold px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">✕</button>
           </div>
         `;
         previewGrid.appendChild(card);
       });
     }
 
+    // ==================== CROP & BRIGHTNESS MODAL EDITOR ====================
+    let editorState = {
+      index: null,
+      img: null,
+      brightness: 100,
+      crop: { x: 0, y: 0, w: 1, h: 1 }, // normalized 0..1
+      dragMode: null, // 'move', 'nw', 'ne', 'sw', 'se'
+      startX: 0,
+      startY: 0,
+      startCrop: null
+    };
+
+    const cropCanvas = document.getElementById('cropCanvas');
+    const cropCtx = cropCanvas.getContext('2d');
+
+    function openEditor(index, e) {
+      if (e) e.stopPropagation();
+      const item = items[index];
+      const img = new Image();
+      img.onload = () => {
+        editorState.index = index;
+        editorState.img = img;
+        editorState.brightness = item.brightness;
+        editorState.crop = { ...item.crop };
+
+        document.getElementById('brightnessSlider').value = item.brightness;
+        document.getElementById('brightnessVal').innerText = item.brightness + '%';
+
+        // Fit canvas cleanly while preserving aspect ratio
+        const maxW = 580;
+        const maxH = 380;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        cropCanvas.width = Math.max(120, Math.round(img.width * scale));
+        cropCanvas.height = Math.max(120, Math.round(img.height * scale));
+
+        document.getElementById('editorModal').classList.remove('hidden');
+        drawEditorCanvas();
+      };
+      img.src = item.originalUrl;
+    }
+
+    function closeEditor() {
+      document.getElementById('editorModal').classList.add('hidden');
+      editorState.index = null;
+      editorState.img = null;
+    }
+
+    function resetEditorControls() {
+      editorState.brightness = 100;
+      editorState.crop = { x: 0, y: 0, w: 1, h: 1 };
+      document.getElementById('brightnessSlider').value = 100;
+      document.getElementById('brightnessVal').innerText = '100%';
+      drawEditorCanvas();
+    }
+
+    function onBrightnessChange(val) {
+      editorState.brightness = Number(val);
+      document.getElementById('brightnessVal').innerText = val + '%';
+      drawEditorCanvas();
+    }
+
+    function drawEditorCanvas() {
+      const { img, brightness, crop } = editorState;
+      if (!img) return;
+      const cw = cropCanvas.width;
+      const ch = cropCanvas.height;
+
+      cropCtx.clearRect(0, 0, cw, ch);
+
+      // Draw full image with brightness filter
+      cropCtx.save();
+      cropCtx.filter = `brightness(${brightness}%)`;
+      cropCtx.drawImage(img, 0, 0, cw, ch);
+      cropCtx.restore();
+
+      // Darken area outside crop box
+      const cx = crop.x * cw;
+      const cy = crop.y * ch;
+      const cboxW = crop.w * cw;
+      const cboxH = crop.h * ch;
+
+      cropCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      cropCtx.fillRect(0, 0, cw, cy);
+      cropCtx.fillRect(0, cy + cboxH, cw, ch - (cy + cboxH));
+      cropCtx.fillRect(0, cy, cx, cboxH);
+      cropCtx.fillRect(cx + cboxW, cy, cw - (cx + cboxW), cboxH);
+
+      // Crop border
+      cropCtx.strokeStyle = '#ffffff';
+      cropCtx.lineWidth = 2;
+      cropCtx.strokeRect(cx, cy, cboxW, cboxH);
+
+      // Rule-of-thirds grid lines
+      cropCtx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      cropCtx.lineWidth = 1;
+      cropCtx.beginPath();
+      cropCtx.moveTo(cx + cboxW / 3, cy);
+      cropCtx.lineTo(cx + cboxW / 3, cy + cboxH);
+      cropCtx.moveTo(cx + (2 * cboxW) / 3, cy);
+      cropCtx.lineTo(cx + (2 * cboxW) / 3, cy + cboxH);
+      cropCtx.moveTo(cx, cy + cboxH / 3);
+      cropCtx.lineTo(cx + cboxW, cy + cboxH / 3);
+      cropCtx.moveTo(cx, cy + (2 * cboxH) / 3);
+      cropCtx.lineTo(cx + cboxW, cy + (2 * cboxH) / 3);
+      cropCtx.stroke();
+
+      // Corner handles
+      const hs = 10;
+      cropCtx.fillStyle = '#e11d48';
+      cropCtx.strokeStyle = '#ffffff';
+      cropCtx.lineWidth = 2;
+      [
+        [cx, cy],
+        [cx + cboxW, cy],
+        [cx, cy + cboxH],
+        [cx + cboxW, cy + cboxH]
+      ].forEach(([hx, hy]) => {
+        cropCtx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        cropCtx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+      });
+    }
+
+    function getCanvasPos(evt) {
+      const rect = cropCanvas.getBoundingClientRect();
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+      return {
+        x: ((clientX - rect.left) / rect.width) * cropCanvas.width,
+        y: ((clientY - rect.top) / rect.height) * cropCanvas.height
+      };
+    }
+
+    function startCropDrag(evt) {
+      if (!editorState.img) return;
+      evt.preventDefault();
+      const pos = getCanvasPos(evt);
+      const cw = cropCanvas.width;
+      const ch = cropCanvas.height;
+      const { x, y, w, h } = editorState.crop;
+      const cx = x * cw;
+      const cy = y * ch;
+      const cboxW = w * cw;
+      const cboxH = h * ch;
+      const hit = 18;
+
+      if (Math.hypot(pos.x - cx, pos.y - cy) < hit) editorState.dragMode = 'nw';
+      else if (Math.hypot(pos.x - (cx + cboxW), pos.y - cy) < hit) editorState.dragMode = 'ne';
+      else if (Math.hypot(pos.x - cx, pos.y - (cy + cboxH)) < hit) editorState.dragMode = 'sw';
+      else if (Math.hypot(pos.x - (cx + cboxW), pos.y - (cy + cboxH)) < hit) editorState.dragMode = 'se';
+      else if (pos.x >= cx && pos.x <= cx + cboxW && pos.y >= cy && pos.y <= cy + cboxH) editorState.dragMode = 'move';
+      else editorState.dragMode = null;
+
+      editorState.startX = pos.x;
+      editorState.startY = pos.y;
+      editorState.startCrop = { ...editorState.crop };
+    }
+
+    function moveCropDrag(evt) {
+      if (!editorState.dragMode || !editorState.img) return;
+      evt.preventDefault();
+      const pos = getCanvasPos(evt);
+      const dx = (pos.x - editorState.startX) / cropCanvas.width;
+      const dy = (pos.y - editorState.startY) / cropCanvas.height;
+      const sc = editorState.startCrop;
+      const minSize = 0.12;
+      let { x, y, w, h } = sc;
+
+      if (editorState.dragMode === 'move') {
+        x = Math.min(Math.max(0, sc.x + dx), 1 - sc.w);
+        y = Math.min(Math.max(0, sc.y + dy), 1 - sc.h);
+      } else if (editorState.dragMode === 'nw') {
+        const newX = Math.min(Math.max(0, sc.x + dx), sc.x + sc.w - minSize);
+        const newY = Math.min(Math.max(0, sc.y + dy), sc.y + sc.h - minSize);
+        w = sc.w + (sc.x - newX);
+        h = sc.h + (sc.y - newY);
+        x = newX;
+        y = newY;
+      } else if (editorState.dragMode === 'ne') {
+        const newY = Math.min(Math.max(0, sc.y + dy), sc.y + sc.h - minSize);
+        w = Math.min(Math.max(minSize, sc.w + dx), 1 - sc.x);
+        h = sc.h + (sc.y - newY);
+        y = newY;
+      } else if (editorState.dragMode === 'sw') {
+        const newX = Math.min(Math.max(0, sc.x + dx), sc.x + sc.w - minSize);
+        w = sc.w + (sc.x - newX);
+        h = Math.min(Math.max(minSize, sc.h + dy), 1 - sc.y);
+        x = newX;
+      } else if (editorState.dragMode === 'se') {
+        w = Math.min(Math.max(minSize, sc.w + dx), 1 - sc.x);
+        h = Math.min(Math.max(minSize, sc.h + dy), 1 - sc.y);
+      }
+
+      editorState.crop = { x, y, w, h };
+      drawEditorCanvas();
+    }
+
+    function endCropDrag() {
+      editorState.dragMode = null;
+    }
+
+    cropCanvas.addEventListener('mousedown', startCropDrag);
+    window.addEventListener('mousemove', moveCropDrag);
+    window.addEventListener('mouseup', endCropDrag);
+    cropCanvas.addEventListener('touchstart', startCropDrag, { passive: false });
+    window.addEventListener('touchmove', moveCropDrag, { passive: false });
+    window.addEventListener('touchend', endCropDrag);
+
+    function saveEditorChanges() {
+      const idx = editorState.index;
+      if (idx === null || !editorState.img) return;
+      const item = items[idx];
+      item.brightness = editorState.brightness;
+      item.crop = { ...editorState.crop };
+
+      // Build updated thumbnail preview URL reflecting crop + brightness
+      const img = editorState.img;
+      const sx = Math.round(item.crop.x * img.width);
+      const sy = Math.round(item.crop.y * img.height);
+      const sw = Math.max(1, Math.round(item.crop.w * img.width));
+      const sh = Math.max(1, Math.round(item.crop.h * img.height));
+
+      const prevCanvas = document.createElement('canvas');
+      const pScale = Math.min(500 / Math.max(sw, sh), 1);
+      prevCanvas.width = Math.max(1, Math.round(sw * pScale));
+      prevCanvas.height = Math.max(1, Math.round(sh * pScale));
+
+      const pCtx = prevCanvas.getContext('2d');
+      pCtx.filter = `brightness(${item.brightness}%)`;
+      pCtx.drawImage(img, sx, sy, sw, sh, 0, 0, prevCanvas.width, prevCanvas.height);
+
+      prevCanvas.toBlob((blob) => {
+        if (item.previewUrl !== item.originalUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+        item.previewUrl = URL.createObjectURL(blob);
+        closeEditor();
+        render();
+      }, 'image/jpeg', 0.85);
+    }
+
     function processImage(item) {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
+          // Apply crop region in source pixels
+          const sx = Math.round(item.crop.x * img.width);
+          const sy = Math.round(item.crop.y * img.height);
+          const sw = Math.max(1, Math.round(item.crop.w * img.width));
+          const sh = Math.max(1, Math.round(item.crop.h * img.height));
+
           const canvas = document.createElement('canvas');
           const ctx = canvas.getContext('2d');
           const rad = (item.rotation * Math.PI) / 180;
           const swap = item.rotation === 90 || item.rotation === 270;
-          const scale = config.quality < 0.8 && Math.max(img.width, img.height) > 1600
-            ? 1600 / Math.max(img.width, img.height) : 1;
+          const scale = config.quality < 0.8 && Math.max(sw, sh) > 1600
+            ? 1600 / Math.max(sw, sh) : 1;
 
-          const w = img.width * scale;
-          const h = img.height * scale;
+          const w = sw * scale;
+          const h = sh * scale;
           canvas.width = swap ? h : w;
           canvas.height = swap ? w : h;
 
@@ -455,11 +888,12 @@
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.translate(canvas.width / 2, canvas.height / 2);
           ctx.rotate(rad);
-          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          ctx.filter = `brightness(${item.brightness}%)`;
+          ctx.drawImage(img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
 
           canvas.toBlob(async (blob) => resolve(await blob.arrayBuffer()), 'image/jpeg', config.quality);
         };
-        img.src = item.url;
+        img.src = item.originalUrl;
       });
     }
 
@@ -491,12 +925,8 @@
         }
 
         const pdfBytes = await pdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const link = document.createElement('a');
         const cleanName = (document.getElementById('fileNameInput').value.trim() || 'SnapToPDF') + '.pdf';
-        link.href = URL.createObjectURL(blob);
-        link.download = cleanName;
-        link.click();
+        triggerDownload(pdfBytes, cleanName);
         successMsg.classList.remove('hidden');
       } catch (err) {
         alert('Something went wrong creating the PDF.');
@@ -561,74 +991,73 @@
     }
 
     async function resizePDF() {
-      if (!loadedPdfDoc) return;
+      if (!loadedPdfDoc || !selectedPdfFile) return;
       const btn = document.getElementById('resizeBtn');
+      const originalText = btn.innerText;
       btn.disabled = true;
 
-      const settings = {
-        extreme:  { scale: 1.0, quality: 0.45 },
-        balanced: { scale: 1.4, quality: 0.68 },
-        light:    { scale: 1.8, quality: 0.85 }
-      }[resizeConfig.preset];
+      const presets = {
+        extreme: { scale: 0.9, quality: 0.42 },
+        balanced: { scale: 1.25, quality: 0.68 },
+        light: { scale: 1.75, quality: 0.86 }
+      };
+      const opt = presets[resizeConfig.preset] || presets.balanced;
 
       try {
         const { PDFDocument, PageSizes } = PDFLib;
-        const outPdf = await PDFDocument.create();
+        const outDoc = await PDFDocument.create();
 
-        for (let i = 1; i <= loadedPdfDoc.numPages; i++) {
-          btn.innerText = `Compressing page ${i} of ${loadedPdfDoc.numPages}...`;
-          const page = await loadedPdfDoc.getPage(i);
-          const viewport = page.getViewport({ scale: settings.scale });
+        for (let p = 1; p <= loadedPdfDoc.numPages; p++) {
+          btn.innerText = `Compressing page ${p} of ${loadedPdfDoc.numPages}...`;
+          const page = await loadedPdfDoc.getPage(p);
+          const viewport = page.getViewport({ scale: opt.scale });
 
           const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.floor(viewport.width));
+          canvas.height = Math.max(1, Math.floor(viewport.height));
           const ctx = canvas.getContext('2d');
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           await page.render({ canvasContext: ctx, viewport }).promise;
 
-          const jpgBlob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', settings.quality));
-          const embedded = await outPdf.embedJpg(await jpgBlob.arrayBuffer());
+          const jpgBuf = await new Promise((resolve) =>
+            canvas.toBlob(async (b) => resolve(await b.arrayBuffer()), 'image/jpeg', opt.quality)
+          );
+          const embedded = await outDoc.embedJpg(jpgBuf);
 
           if (resizeConfig.dim === 'a4') {
             const [a4W, a4H] = PageSizes.A4;
-            const outPage = outPdf.addPage([a4W, a4H]);
+            const outPage = outDoc.addPage([a4W, a4H]);
             const fitScale = Math.min(a4W / embedded.width, a4H / embedded.height);
             const w = embedded.width * fitScale;
             const h = embedded.height * fitScale;
             outPage.drawImage(embedded, { x: (a4W - w) / 2, y: (a4H - h) / 2, width: w, height: h });
           } else {
-            const origViewport = page.getViewport({ scale: 1.0 });
-            const outPage = outPdf.addPage([origViewport.width, origViewport.height]);
+            const origViewport = page.getViewport({ scale: 1 });
+            const outPage = outDoc.addPage([origViewport.width, origViewport.height]);
             outPage.drawImage(embedded, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
           }
         }
 
-        const outBytes = await outPdf.save();
-        const outBlob = new Blob([outBytes], { type: 'application/pdf' });
-        const savedPercent = Math.max(0, Math.round((1 - outBlob.size / selectedPdfFile.size) * 100));
+        const outBytes = await outDoc.save();
+        const baseName = selectedPdfFile.name.replace(/\.pdf$/i, '');
+        triggerDownload(outBytes, `${baseName}-resized.pdf`);
 
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(outBlob);
-        link.download = `${selectedPdfFile.name.replace(/\.pdf$/i, '')}-resized.pdf`;
-        link.click();
-
+        const savedPct = Math.round(((selectedPdfFile.size - outBytes.byteLength) / selectedPdfFile.size) * 100);
         document.getElementById('resizeStats').innerText =
-          `${formatBytes(selectedPdfFile.size)} → ${formatBytes(outBlob.size)} (${savedPercent}% smaller)`;
+          `${formatBytes(selectedPdfFile.size)} → ${formatBytes(outBytes.byteLength)} (${savedPct >= 0 ? savedPct + '% smaller' : 'larger'})`;
         document.getElementById('resizeResult').classList.remove('hidden');
       } catch (err) {
-        alert('Could not process this PDF. Make sure it is not password-protected.');
+        alert('Could not compress this PDF.');
       } finally {
         btn.disabled = false;
-        btn.innerText = 'Compress & Resize PDF';
+        btn.innerText = originalText;
       }
     }
 
-    // ==================== TOOL 3: SMOOTH BLACK-BG TO WHITE-PAPER ENGINE ====================
-    let bgFiles = [];
-    let previewPdfDoc = null;
+    // ==================== TOOL 3: BLACK BG -> WHITE PAPER ENGINE ====================
+    let bgEntries = [];
+    let activeBgIndex = 0;
     let previewPageNum = 1;
 
     document.getElementById('bgPdfInput').addEventListener('change', (e) => addBgFiles(e.target.files));
@@ -640,268 +1069,221 @@
     }
 
     async function addBgFiles(fileList) {
-      const pdfs = Array.from(fileList).filter(f => f.type === 'application/pdf');
-      const wasEmpty = bgFiles.length === 0;
-      bgFiles = [...bgFiles, ...pdfs];
-      document.getElementById('bgPdfInput').value = '';
-      renderBgList();
-
-      if (wasEmpty && bgFiles.length > 0) {
-        const buffer = await bgFiles[0].arrayBuffer();
-        previewPdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
-        previewPageNum = 1;
-        renderBgPreview();
+      const pdfs = Array.from(fileList || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+      for (const file of pdfs) {
+        try {
+          const buf = await file.arrayBuffer();
+          const pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+          bgEntries.push({ file, pdfDoc });
+        } catch (err) {
+          console.error('Failed to read PDF:', file.name, err);
+        }
       }
-    }
-
-    function removeBgFile(idx) {
-      bgFiles.splice(idx, 1);
-      if (bgFiles.length === 0) previewPdfDoc = null;
-      renderBgList();
+      document.getElementById('bgPdfInput').value = '';
+      if (bgEntries.length > 0) {
+        activeBgIndex = Math.min(activeBgIndex, bgEntries.length - 1);
+        previewPageNum = 1;
+        document.getElementById('bgDropZone').classList.add('hidden');
+        document.getElementById('bgWorkspace').classList.remove('hidden');
+        document.getElementById('bgResult').classList.add('hidden');
+        renderBgFileList();
+        await renderBgPreview();
+      }
     }
 
     function clearBgFiles() {
-      bgFiles = [];
-      previewPdfDoc = null;
-      renderBgList();
+      bgEntries = [];
+      activeBgIndex = 0;
+      previewPageNum = 1;
+      document.getElementById('bgDropZone').classList.remove('hidden');
+      document.getElementById('bgWorkspace').classList.add('hidden');
+      document.getElementById('bgFileList').innerHTML = '';
     }
 
-    function renderBgList() {
-      const ws = document.getElementById('bgWorkspace');
-      const list = document.getElementById('bgFileList');
-      ws.classList.toggle('hidden', bgFiles.length === 0);
-      document.getElementById('bgFileCount').innerText = bgFiles.length;
-      document.getElementById('bgResult').classList.add('hidden');
-      list.innerHTML = '';
+    function selectBgFile(idx) {
+      activeBgIndex = idx;
+      previewPageNum = 1;
+      renderBgFileList();
+      renderBgPreview();
+    }
 
-      bgFiles.forEach((f, idx) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-center justify-between bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700';
-        row.innerHTML = `
-          <div class="truncate pr-3">
-            <p class="text-xs font-bold truncate">📄 ${f.name}</p>
-            <p class="text-[11px] text-slate-500">${formatBytes(f.size)}</p>
-          </div>
-          <button onclick="removeBgFile(${idx})" class="text-xs font-bold text-rose-600 hover:underline shrink-0">Remove</button>
+    function renderBgFileList() {
+      document.getElementById('bgFileCount').innerText = bgEntries.length;
+      const listEl = document.getElementById('bgFileList');
+      listEl.innerHTML = '';
+      bgEntries.forEach((entry, i) => {
+        const selected = i === activeBgIndex;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => selectBgFile(i);
+        btn.className = `flex items-center justify-between px-3 py-2 rounded-xl border text-left text-xs transition ${
+          selected
+            ? 'border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold'
+            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-rose-400'
+        }`;
+        btn.innerHTML = `
+          <span class="truncate pr-2">${entry.file.name}</span>
+          <span class="shrink-0 opacity-75">${entry.pdfDoc.numPages}p • ${formatBytes(entry.file.size)}</span>
         `;
-        list.appendChild(row);
+        listEl.appendChild(btn);
       });
     }
 
-    // Smoothstep helper for clean anti-aliased stroke edges (eliminates blocky JPEG halos)
-    function smoothstep(edge0, edge1, x) {
-      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-      return t * t * (3 - 2 * t);
-    }
+    function transformCanvasToWhitePaper(srcCanvas, dstCanvas) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      dstCanvas.width = w;
+      dstCanvas.height = h;
 
-    // Detects embedded image boxes and checks whether each image is a real bright photo vs. a dark chalkboard slide
-    async function getRealPhotoBoxes(page, viewport, ctx, canvasW, canvasH) {
-      const opList = await page.getOperatorList();
-      const OPS = pdfjsLib.OPS;
-      let ctm = [1, 0, 0, 1, 0, 0];
-      const stack = [];
-      const photoBoxes = [];
+      const srcCtx = srcCanvas.getContext('2d');
+      const dstCtx = dstCanvas.getContext('2d');
+      const srcData = srcCtx.getImageData(0, 0, w, h);
+      const px = srcData.data;
 
-      function multiply(m1, m2) {
-        return [
-          m1[0] * m2[0] + m1[2] * m2[1],
-          m1[1] * m2[0] + m1[3] * m2[1],
-          m1[0] * m2[2] + m1[2] * m2[3],
-          m1[1] * m2[2] + m1[3] * m2[3],
-          m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
-          m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
-        ];
+      const lum = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+        lum[p] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
       }
 
-      for (let i = 0; i < opList.fnArray.length; i++) {
-        const fn = opList.fnArray[i];
-        const args = opList.argsArray[i];
+      const outImage = dstCtx.createImageData(w, h);
+      const out = outImage.data;
 
-        if (fn === OPS.save) {
-          stack.push([...ctm]);
-        } else if (fn === OPS.restore) {
-          if (stack.length > 0) ctm = stack.pop();
-        } else if (fn === OPS.transform) {
-          ctm = multiply(ctm, args);
-        } else if (
-          fn === OPS.paintImageXObject ||
-          fn === OPS.paintInlineImageXObject ||
-          fn === OPS.paintImageXObjectRepeat
-        ) {
-          const corners = [
-            viewport.convertToViewportPoint(ctm[4], ctm[5]),
-            viewport.convertToViewportPoint(ctm[0] + ctm[4], ctm[1] + ctm[5]),
-            viewport.convertToViewportPoint(ctm[2] + ctm[4], ctm[3] + ctm[5]),
-            viewport.convertToViewportPoint(ctm[0] + ctm[2] + ctm[4], ctm[1] + ctm[3] + ctm[5])
-          ];
-          const xs = corners.map(c => c[0]);
-          const ys = corners.map(c => c[1]);
-          const x = Math.max(0, Math.floor(Math.min(...xs)));
-          const y = Math.max(0, Math.floor(Math.min(...ys)));
-          const w = Math.min(canvasW - x, Math.ceil(Math.max(...xs) - x));
-          const h = Math.min(canvasH - y, Math.ceil(Math.max(...ys) - y));
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = y * w + x;
+          const p = idx * 4;
+          const r = px[p];
+          const g = px[p + 1];
+          const b = px[p + 2];
+          const l = lum[idx];
 
-          if (w > 24 && h > 24) {
-            // Sample pixels inside this image box to see if it's a real photograph or a black chalkboard slide
-            const sample = ctx.getImageData(x, y, w, h).data;
-            let darkPixels = 0;
-            let totalSampled = 0;
-            for (let p = 0; p < sample.length; p += 16) {
-              const lum = 0.299 * sample[p] + 0.587 * sample[p + 1] + 0.114 * sample[p + 2];
-              if (lum < 55) darkPixels++;
-              totalSampled++;
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+
+          let maxDiff = 0;
+          if (x > 0) maxDiff = Math.max(maxDiff, Math.abs(l - lum[idx - 1]));
+          if (x < w - 1) maxDiff = Math.max(maxDiff, Math.abs(l - lum[idx + 1]));
+          if (y > 0) maxDiff = Math.max(maxDiff, Math.abs(l - lum[idx - w]));
+          if (y < h - 1) maxDiff = Math.max(maxDiff, Math.abs(l - lum[idx + w]));
+
+          const isPhoto = sat > 0.42 && maxDiff < 55 && l > 35;
+
+          if (isPhoto) {
+            out[p] = r;
+            out[p + 1] = g;
+            out[p + 2] = b;
+            out[p + 3] = 255;
+          } else {
+            const norm = Math.min(1, Math.max(0, (l - 28) / 195));
+            const inkFactor = Math.pow(norm, 1.35);
+            const paperVal = Math.round(255 - inkFactor * 235);
+
+            if (norm > 0.25 && sat > 0.2) {
+              const tintStrength = Math.min(0.65, norm * sat);
+              out[p] = Math.round(paperVal * (1 - tintStrength) + (255 - r) * tintStrength);
+              out[p + 1] = Math.round(paperVal * (1 - tintStrength) + (255 - g) * tintStrength);
+              out[p + 2] = Math.round(paperVal * (1 - tintStrength) + (255 - b) * tintStrength);
+            } else {
+              out[p] = paperVal;
+              out[p + 1] = paperVal;
+              out[p + 2] = paperVal;
             }
-            const darkRatio = totalSampled > 0 ? darkPixels / totalSampled : 1;
-
-            // If less than 55% of the image is black, it's a real photo/QR/chart -> keep it untouched!
-            if (darkRatio < 0.55) {
-              photoBoxes.push({ x, y, w, h, data: ctx.getImageData(x, y, w, h) });
-            }
+            out[p + 3] = 255;
           }
         }
       }
-      return photoBoxes;
-    }
 
-    // Converts dark slide background -> pure white, and all bright/colored handwriting -> crisp black ink
-    async function renderWhitePaperPage(page, scale) {
-      const viewport = page.getViewport({ scale });
-      const width = Math.round(viewport.width);
-      const height = Math.round(viewport.height);
-
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.width = width;
-      canvas.height = height;
-
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, height);
-      await page.render({ canvasContext: ctx, viewport }).promise;
-
-      // Capture real photographs before converting dark slide areas
-      const realPhotos = await getRealPhotoBoxes(page, viewport, ctx, width, height);
-
-      const imgData = ctx.getImageData(0, 0, width, height);
-      const d = imgData.data;
-
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-
-        // Use max channel brightness (HSV Value) so colored strokes (blue, red, purple, yellow) stay strong!
-        const val = Math.max(r, g, b);
-
-        // Smoothly map dark background + JPEG ringing (val <= 58) to pure white (255),
-        // and handwriting/lines (val 58..205) to crisp anti-aliased black ink (0)
-        const inkStrength = smoothstep(58, 205, val);
-        const shade = Math.round(255 * (1 - inkStrength));
-
-        d[i]     = shade;
-        d[i + 1] = shade;
-        d[i + 2] = shade;
-      }
-
-      ctx.putImageData(imgData, 0, 0);
-
-      // Restore real bright photographs untouched
-      for (const photo of realPhotos) {
-        ctx.putImageData(photo.data, photo.x, photo.y);
-      }
-
-      return canvas;
-    }
-
-    async function changePreviewPage(delta) {
-      if (!previewPdfDoc) return;
-      const next = previewPageNum + delta;
-      if (next < 1 || next > previewPdfDoc.numPages) return;
-      previewPageNum = next;
-      await renderBgPreview();
+      dstCtx.putImageData(outImage, 0, 0);
     }
 
     async function renderBgPreview() {
-      if (!previewPdfDoc) return;
-      const badge = document.getElementById('previewBadge');
-      badge.innerText = 'Rendering clean preview...';
-      document.getElementById('previewPageLabel').innerText = `Page ${previewPageNum} / ${previewPdfDoc.numPages}`;
+      const entry = bgEntries[activeBgIndex];
+      if (!entry) return;
+
+      const totalPages = entry.pdfDoc.numPages;
+      previewPageNum = Math.min(Math.max(1, previewPageNum), totalPages);
+      document.getElementById('previewPageLabel').innerText = `Page ${previewPageNum} / ${totalPages}`;
       document.getElementById('prevPageBtn').disabled = previewPageNum <= 1;
-      document.getElementById('nextPageBtn').disabled = previewPageNum >= previewPdfDoc.numPages;
+      document.getElementById('nextPageBtn').disabled = previewPageNum >= totalPages;
 
-      try {
-        const page = await previewPdfDoc.getPage(previewPageNum);
+      const page = await entry.pdfDoc.getPage(previewPageNum);
+      const viewport = page.getViewport({ scale: 1.15 });
 
-        const beforeCanvas = document.getElementById('previewBeforeCanvas');
-        const vp = page.getViewport({ scale: 0.7 });
-        beforeCanvas.width = vp.width;
-        beforeCanvas.height = vp.height;
-        await page.render({ canvasContext: beforeCanvas.getContext('2d'), viewport: vp }).promise;
+      const beforeCanvas = document.getElementById('previewBeforeCanvas');
+      beforeCanvas.width = Math.floor(viewport.width);
+      beforeCanvas.height = Math.floor(viewport.height);
+      await page.render({ canvasContext: beforeCanvas.getContext('2d'), viewport }).promise;
 
-        const transformed = await renderWhitePaperPage(page, 0.7);
-        const afterCanvas = document.getElementById('previewAfterCanvas');
-        afterCanvas.width = transformed.width;
-        afterCanvas.height = transformed.height;
-        afterCanvas.getContext('2d').drawImage(transformed, 0, 0);
+      const afterCanvas = document.getElementById('previewAfterCanvas');
+      transformCanvasToWhitePaper(beforeCanvas, afterCanvas);
+    }
 
-        badge.innerText = 'Clean white background • Smooth black ink • Real photos untouched';
-      } catch (e) {
-        badge.innerText = 'Preview error';
-      }
+    function changePreviewPage(delta) {
+      previewPageNum += delta;
+      renderBgPreview();
     }
 
     async function convertDarkToWhitePDFs() {
-      if (bgFiles.length === 0) return;
+      if (bgEntries.length === 0) return;
       const btn = document.getElementById('cleanBgBtn');
+      const originalText = btn.innerText;
       btn.disabled = true;
 
       try {
         const { PDFDocument } = PDFLib;
-        let totalPages = 0;
+        let totalPagesConverted = 0;
+        let totalOutBytes = 0;
 
-        for (let fIdx = 0; fIdx < bgFiles.length; fIdx++) {
-          const file = bgFiles[fIdx];
-          const arrayBuffer = await file.arrayBuffer();
-          const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        for (let fIdx = 0; fIdx < bgEntries.length; fIdx++) {
+          const entry = bgEntries[fIdx];
           const outPdf = await PDFDocument.create();
 
-          for (let p = 1; p <= pdfDoc.numPages; p++) {
-            btn.innerText = `Converting PDF ${fIdx + 1}/${bgFiles.length} — Page ${p}/${pdfDoc.numPages}...`;
-            const page = await pdfDoc.getPage(p);
-            const canvas = await renderWhitePaperPage(page, 1.8);
+          for (let p = 1; p <= entry.pdfDoc.numPages; p++) {
+            btn.innerText = `Converting ${entry.file.name} (Page ${p}/${entry.pdfDoc.numPages})...`;
+            const page = await entry.pdfDoc.getPage(p);
+            const viewport = page.getViewport({ scale: 1.6 });
 
-            // Use PNG for crisp line art/text without re-introducing JPEG block artifacts
-            const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-            const embedded = await outPdf.embedPng(await pngBlob.arrayBuffer());
+            const rawCanvas = document.createElement('canvas');
+            rawCanvas.width = Math.floor(viewport.width);
+            rawCanvas.height = Math.floor(viewport.height);
+            await page.render({ canvasContext: rawCanvas.getContext('2d'), viewport }).promise;
 
-            const origViewport = page.getViewport({ scale: 1.0 });
+            const cleanCanvas = document.createElement('canvas');
+            transformCanvasToWhitePaper(rawCanvas, cleanCanvas);
+
+            const jpgBuf = await new Promise((resolve) =>
+              cleanCanvas.toBlob(async (b) => resolve(await b.arrayBuffer()), 'image/jpeg', 0.85)
+            );
+            const embedded = await outPdf.embedJpg(jpgBuf);
+
+            const origViewport = page.getViewport({ scale: 1 });
             const outPage = outPdf.addPage([origViewport.width, origViewport.height]);
             outPage.drawImage(embedded, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
-            totalPages++;
+            totalPagesConverted++;
           }
 
           const outBytes = await outPdf.save();
-          const link = document.createElement('a');
-          link.href = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }));
-          link.download = `${file.name.replace(/\.pdf$/i, '')}-white-paper.pdf`;
-          link.click();
+          totalOutBytes += outBytes.byteLength;
+          const baseName = entry.file.name.replace(/\.pdf$/i, '');
+          triggerDownload(outBytes, `${baseName}-white-paper.pdf`);
         }
 
         document.getElementById('bgStats').innerText =
-          `Converted ${totalPages} page${totalPages > 1 ? 's' : ''} across ${bgFiles.length} PDF file${bgFiles.length > 1 ? 's' : ''}.`;
+          `${bgEntries.length} PDF${bgEntries.length > 1 ? 's' : ''} • ${totalPagesConverted} pages converted • ${formatBytes(totalOutBytes)} total`;
         document.getElementById('bgResult').classList.remove('hidden');
       } catch (err) {
-        alert('Error converting one of the PDFs. Make sure none are password-protected.');
+        alert('Error converting PDFs to white paper.');
       } finally {
         btn.disabled = false;
-        btn.innerText = '⚡ Convert Black BG to White & Download PDF(s)';
+        btn.innerText = originalText;
       }
     }
-  </script>
-  <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "57333fea18cc478e852b8e1224dea7e3"}'></script><!-- End Cloudflare Web Analytics -->
+  </script> <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "57333fea18cc478e852b8e1224dea7e3"}'></script><!-- End Cloudflare Web Analytics -->
 <footer style="text-align: center; padding: 20px 10px; margin-top: 40px; font-size: 14px; color: #666; border-top: 1px solid #eaeaea;">
   Made with ❤️ by <strong>Suman Raj</strong>
 </footer>
 </body>
-</html>
-
 </html>
 
  
